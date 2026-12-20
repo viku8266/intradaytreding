@@ -88,6 +88,34 @@ tail -n 20 state/journal.jsonl
 ```
 Every entry, exit, rejection and blocked call is in the journal, with the reason.
 
+## Dashboard and daily P&L report
+
+`dashboard.py` only reads `state/journal.jsonl` and `state/paper_state.json`.
+It has no way to place or change trades.
+
+Daily P&L table in the terminal (run it after 15:30 each day):
+```bash
+.venv/bin/python dashboard.py --report
+```
+
+Web dashboard (daily table, cumulative P&L chart, recent trades; refreshes every minute).
+Start it in its own tmux window:
+```bash
+.venv/bin/python dashboard.py --serve
+```
+It listens only on `127.0.0.1:8080`. To open it from your phone, install
+`cloudflared` on the VM and start a quick tunnel in another tmux window:
+```bash
+curl -L -o cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb && sudo dpkg -i cloudflared.deb
+```
+```bash
+cloudflared tunnel --url http://127.0.0.1:8080
+```
+It prints a `https://<random>.trycloudflare.com` link. **Anyone with that link
+can see your P&L**, and the link changes every time cloudflared restarts. For a
+fixed, login-protected address, use a named tunnel on your own Cloudflare domain
+with Cloudflare Access in front of it.
+
 ## Known limits of the paper broker
 
 - Stops and targets are checked once per cycle using the candles' high and low,
