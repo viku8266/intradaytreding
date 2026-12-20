@@ -53,15 +53,16 @@ in this cycle. Don't make up or remember prices.
 - `last_candle` is green (buyers stepped back in)
 - `rsi14` between 50 and 70
 - `volume_vs_avg20` ≥ 1.0
-- Stop-loss: below `low_last3`, but at least 0.5 × `atr14` below entry
+- Stop-loss: below `low_last3`, and at least 0.5 × `atr14` **and** at least 0.25% of
+  price below entry (whichever is furthest; the risk rules reject stops under 0.2%)
 - Target: entry + 2 × (entry − stop)
 
 **Short (SELL)**: the mirror image: `trend` `down`, `high_last3` within 0.3% of
 EMA9 or VWAP, `last_candle` red, `rsi14` between 30 and 50, volume ≥ 1.0,
-stop above `high_last3` (at least 0.5 × ATR), target entry − 2 × (stop − entry).
+stop above `high_last3` (at least 0.5 × ATR and 0.25% of price), target entry − 2 × (stop − entry).
 
-**Skip** a symbol when: `compute_indicators` returns an error, fewer than 15
-candles, the day's range is unusually wide (`day_high` − `day_low` > 4 × `atr14`),
+**Skip** a symbol when: `compute_indicators` returns an error, `ema21` is null
+(fewer than 21 candles, i.e. before about 11:00 IST), the day's range is unusually wide (`day_high` − `day_low` > 4 × `atr14`),
 or the stock moved more than 3% from VWAP (chasing).
 
 ## Hard rules (also enforced in code; never try to change them)
