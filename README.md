@@ -1,1 +1,111 @@
-# intradaytreding
+# Intraday paper-trading agent (Claude Code + Groww MCP)
+
+Claude Code is the decision maker. Groww's MCP server supplies market data. A
+local **paper broker** simulates the trades, and code-level risk rules decide
+what is allowed. **This kit cannot place real orders**: a hook blocks every
+Groww tool that could place, modify or cancel one.
+
+```
+/loop 5m  →  Claude Code reads CLAUDE.md
+               ├─ groww MCP  (read-only: prices, 5-min candles)
+               ├─ paper MCP  (account, indicators, sizing, enter/exit, stop & target checks)
+               └─ hooks/risk_guard.py  (blocks real orders + any entry that breaks a rule)
+           →  state/paper_state.json, state/journal.jsonl
+```
+
+## Risk rules (`config.json`)
+
+| Rule | Value |
+|---|---|
+| Capital | Rs 10,000 |
+| Max loss per trade (stop hit) | 1% = Rs 100 |
+| Daily loss limit (then halts for the day) | Rs 200 |
+| Max trades per day / open at once | 4 / 1 |
+| Max position value (no leverage) | Rs 10,000 |
+| Minimum reward : risk | 1.5 |
+| New entries | 09:20–15:00 IST |
+| Square-off | from 15:10 IST |
+
+These rules are checked twice: in the paper broker and again in the hook. Claude
+is also blocked from editing `config.json`, `hooks/`, `trading/`, `state/` and
+the Claude settings. To change a rule, edit `config.json` yourself.
+
+## Setup (on your Google Cloud VM or laptop)
+
+1. Clone this repository onto the machine and go into it:
+   ```bash
+   git clone https://github.com/viku8266/intradaytreding.git && cd intradaytreding
+   ```
+2. Create the Python environment (Python 3.10+):
+   ```bash
+   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+   ```
+3. Check that everything works:
+   ```bash
+   .venv/bin/python -m pytest -q
+   ```
+4. **Connect a Groww MCP server for market data.** Groww's API access and the
+   MCP server you pick determine the exact command. Read the server's code
+   first, since it will hold your Groww credentials. It **must be named `groww`**,
+   so its tools show up as `mcp__groww__...` and the hook can guard them:
+   ```bash
+   claude mcp add --scope project groww -- <command that starts the Groww MCP server>
+   ```
+   Put API keys in environment variables or a `.env` file (git-ignored), never in
+   `.mcp.json` or the repo. It needs tools for the last traded price and
+   intraday candles.
+5. Add NSE trading holidays to `holidays` in `config.json`.
+6. Start Claude Code **from this folder** (inside `tmux` on a VM), approve the
+   project's MCP servers and hooks when asked, and run `/mcp` to check that both
+   `paper` and `groww` are connected.
+
+## Running a trading day
+
+Before 09:15 IST, refresh your Groww login if the token expired. Then, inside Claude Code:
+
+```
+/loop 5m run one trading cycle per CLAUDE.md
+```
+
+Leave it running. It stops opening trades at 15:00 and squares off from 15:10.
+To leave tmux without stopping it, press `Ctrl-b` then `d`.
+
+**Kill switch:** blocks all new entries immediately:
+```bash
+touch state/HALT
+```
+Remove it to allow trading again:
+```bash
+rm state/HALT
+```
+
+**See what happened:**
+```bash
+cat state/paper_state.json
+```
+```bash
+tail -n 20 state/journal.jsonl
+```
+Every entry, exit, rejection and blocked call is in the journal, with the reason.
+
+## Known limits of the paper broker
+
+- Stops and targets are checked once per cycle using the candles' high and low,
+  so fills are approximations: a stop fills at the stop price or worse, a target
+  at exactly the target, and if both were touched the stop is assumed first.
+- Charges are rough estimates (`brokerage_*`, `statutory_pct` in `config.json`).
+  Check them against Groww's brokerage calculator.
+- Each new day starts fresh. If positions were somehow left open overnight, the
+  agent halts until you clear `state/paper_state.json` by hand.
+- Claude Code plan usage limits can stop the loop mid-day. In paper mode that is
+  harmless. Before going live, every entry must place a stop-loss order **at the
+  broker**, so positions stay protected if the agent stops.
+
+## Before any real money
+
+Run this in paper mode for several weeks and judge it on **net P&L after charges**
+and the worst day, not the best day. Going live needs more work that this kit
+deliberately doesn't do yet:
+- wiring real orders with a broker-side stop-loss on every entry,
+- tracking live positions and P&L from the broker instead of the paper state,
+- registering the VM's static IP with Groww (SEBI retail algo rules).

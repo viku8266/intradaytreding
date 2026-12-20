@@ -1,0 +1,36 @@
+{
+  "enabledMcpjsonServers": ["paper", "groww"],
+  "permissions": {
+    "allow": [
+      "mcp__paper",
+      "mcp__groww"
+    ],
+    "deny": [
+      "Edit(config.json)",
+      "Write(config.json)",
+      "Edit(hooks/**)",
+      "Write(hooks/**)",
+      "Edit(trading/**)",
+      "Write(trading/**)",
+      "Edit(state/**)",
+      "Write(state/**)",
+      "Edit(.claude/**)",
+      "Write(.claude/**)",
+      "Edit(.mcp.json)",
+      "Write(.mcp.json)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__paper__enter_trade|mcp__groww__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.venv/bin/python \"$CLAUDE_PROJECT_DIR\"/hooks/risk_guard.py"
+          }
+        ]
+      }
+    ]
+  }
+}
