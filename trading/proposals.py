@@ -59,7 +59,7 @@ def check(cfg: dict, state: dict, proposal: dict, now: datetime) -> tuple[dict, 
     if plan and state["trades_today"] >= plan["max_trades"]:
         v.append(f"today's plan allows {plan['max_trades']} trades")
     if not snap.get("error"):
-        v += strategies.check(p["setup"], snap, p["side"], p["entry_price"], p["stop_loss"], p["target"])
+        v += strategies.check(p["setup"], snap, p["side"], p["entry_price"], p["stop_loss"], p["target"], cfg)
     return p, v
 
 

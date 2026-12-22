@@ -157,7 +157,7 @@ def test_plan_validation(cfg):
     r = plans.save(cfg, bad, PRE)
     assert not r["ok"]
     text = " | ".join(r["errors"])
-    for needle in ("regime", "max_trades", "watchlist", "unknown setups"):
+    for needle in ("regime", "max_trades", "watchlist", "unapproved setups"):
         assert needle in text
 
 

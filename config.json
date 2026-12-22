@@ -30,6 +30,9 @@
   "brokerage_per_order": 20,
   "brokerage_pct": 0.1,
   "statutory_pct": 0.03,
+  "approved_strategies": [
+    "trend_pullback"
+  ],
   "require_briefs": true,
   "max_gap_pct": 2.0,
   "block_web_during_market": true,
@@ -62,6 +65,7 @@
     "require_briefs": "A stock can be tradeable in the daily plan only if today's research brief says trade_today: true.",
     "max_gap_pct": "A stock that gaps more than this % at the open can't be marked trade_today in its brief.",
     "block_web_during_market": "Web search/fetch is blocked 09:15-15:30 on trading days so news can't feed the trading loop.",
-    "research_domains": "Sources allowed in briefs. Add company investor-relations sites here if you want them."
+    "research_domains": "Sources allowed in briefs. Add company investor-relations sites here if you want them.",
+    "approved_strategies": "Strategies allowed to trade. Add one only after it passes a backtest and paper trading. Only you edit this; Claude can't."
   }
 }

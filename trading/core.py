@@ -33,6 +33,14 @@ def load_config() -> dict:
 
 
 def now_ist() -> datetime:
+    """Current IST time, or the simulated time during a replay.
+
+    When TRADING_CLOCK_FILE is set (by tools/replay.py), the time is read from
+    that file, so the paper server, hooks and replay data server agree on "now"."""
+    clock = os.environ.get("TRADING_CLOCK_FILE")
+    if clock:
+        t = datetime.fromisoformat(Path(clock).read_text().strip())
+        return t if t.tzinfo else t.replace(tzinfo=IST)
     return datetime.now(IST)
 
 

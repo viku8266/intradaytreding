@@ -1,12 +1,31 @@
-"""Approved strategies, as code. A proposal must pass its strategy's checks,
-computed from an indicator snapshot the code produced (not numbers the model typed).
+"""Strategies as code. Each has:
+  check(snap, side, entry, stop, target) -> list of failed rules (used live and in backtests)
+  signal(snap, sides) -> {"side", "entry", "stop", "target"} or None (used by the backtester)
 
-Add a strategy here only after it has been backtested, paper traded and
-approved by the human (see PLAN.md, strategy pipeline).
+A strategy here is only a *candidate*. It may trade (live or paper) only when its
+name is in `approved_strategies` in config.json, which only the human edits,
+after a backtest and paper trading (PLAN.md, strategy pipeline).
+
+Draft strategies Claude writes for testing go in research/strategies/<name>.py
+(defining check and signal); the backtester can load them, trading never does.
 """
 from __future__ import annotations
 
+import importlib.util
+import math
+from pathlib import Path
+
 TOL = 1e-6
+TICK = 0.05
+DRAFTS = Path(__file__).resolve().parent.parent / "research" / "strategies"
+
+
+def round_down(x: float) -> float:
+    return math.floor(x / TICK + 1e-9) * TICK
+
+
+def round_up(x: float) -> float:
+    return math.ceil(x / TICK - 1e-9) * TICK
 
 
 def _trend_pullback(snap: dict, side: str, entry: float, stop: float, target: float) -> list[str]:
@@ -62,13 +81,57 @@ def _trend_pullback(snap: dict, side: str, entry: float, stop: float, target: fl
     return f
 
 
+def _trend_pullback_signal(snap: dict, sides: str = "both") -> dict | None:
+    """The trade trend_pullback would propose on this snapshot, if any."""
+    if any(snap.get(k) is None for k in ("last_close", "atr14", "low_last3", "high_last3", "trend")):
+        return None
+    entry, atr = snap["last_close"], snap["atr14"]
+    dist = max(0.5 * atr, 0.0025 * entry)
+    if snap["trend"] == "up" and sides in ("long", "both"):
+        stop = round_down(min(snap["low_last3"] - TICK, entry - dist))
+        target = round_up(entry + 2 * (entry - stop))
+        side = "BUY"
+    elif snap["trend"] == "down" and sides in ("short", "both"):
+        stop = round_up(max(snap["high_last3"] + TICK, entry + dist))
+        target = round_down(entry - 2 * (stop - entry))
+        side = "SELL"
+    else:
+        return None
+    sig = {"side": side, "entry": entry, "stop": round(stop, 2), "target": round(target, 2)}
+    return sig if not _trend_pullback(snap, side, entry, sig["stop"], sig["target"]) else None
+
+
 STRATEGIES = {
-    "trend_pullback": _trend_pullback,
+    "trend_pullback": {"check": _trend_pullback, "signal": _trend_pullback_signal},
 }
 
 
-def check(setup: str, snap: dict, side: str, entry: float, stop: float, target: float) -> list[str]:
-    fn = STRATEGIES.get(setup)
-    if fn is None:
-        return [f"unknown setup {setup!r}; approved setups: {', '.join(STRATEGIES)}"]
-    return fn(snap, side, entry, stop, target)
+def load(name: str, allow_drafts: bool = False) -> dict | None:
+    """Built-in strategy by name, or (backtests only) a draft from research/strategies/."""
+    if name in STRATEGIES:
+        return STRATEGIES[name]
+    if not allow_drafts or not name.isidentifier():
+        return None
+    path = DRAFTS / f"{name}.py"
+    if not path.exists():
+        return None
+    spec = importlib.util.spec_from_file_location(f"draft_{name}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    if not (callable(getattr(mod, "check", None)) and callable(getattr(mod, "signal", None))):
+        raise ValueError(f"draft {path} must define check() and signal()")
+    return {"check": mod.check, "signal": mod.signal}
+
+
+def approved(cfg: dict) -> list[str]:
+    return [n for n in cfg.get("approved_strategies", []) if n in STRATEGIES]
+
+
+def check(setup: str, snap: dict, side: str, entry: float, stop: float, target: float,
+          cfg: dict | None = None) -> list[str]:
+    strat = STRATEGIES.get(setup)
+    if strat is None:
+        return [f"unknown setup {setup!r}; known: {', '.join(STRATEGIES)}"]
+    if cfg is not None and setup not in approved(cfg):
+        return [f"setup {setup!r} is not in approved_strategies in config.json (the human approves strategies)"]
+    return strat["check"](snap, side, entry, stop, target)

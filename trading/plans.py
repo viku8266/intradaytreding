@@ -46,9 +46,9 @@ def normalize(cfg: dict, plan: dict) -> tuple[dict, list[str]]:
             errors.append(f"{sym} is not in the watchlist")
         tradeable = bool(item.get("tradeable"))
         setups = [str(s) for s in (item.get("allowed_setups") or [])] if tradeable else []
-        bad = [s for s in setups if s not in strategies.STRATEGIES]
+        bad = [s for s in setups if s not in strategies.approved(cfg)]
         if bad:
-            errors.append(f"{sym}: unknown setups {bad}; approved: {list(strategies.STRATEGIES)}")
+            errors.append(f"{sym}: unknown or unapproved setups {bad}; approved: {strategies.approved(cfg)}")
         if tradeable and not setups:
             errors.append(f"{sym}: tradeable symbols need at least one allowed setup")
         sides = str(item.get("sides", "both")) if tradeable else "none"

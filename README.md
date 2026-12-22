@@ -129,6 +129,49 @@ tool calls per tool:
 sqlite3 state/agent.db "SELECT tool_name, COUNT(*), SUM(is_error) FROM tool_calls WHERE day = date('now','+330 minutes') GROUP BY tool_name"
 ```
 
+## Testing strategies and the agent (Phase 4)
+
+All of this runs on candles stored in `state/agent.db`. Candles are stored
+automatically during trading. To build history faster, ask Claude after market
+hours to "collect the last 60 days of candles per CLAUDE.md section S", or
+import a CSV:
+
+```bash
+.venv/bin/python tools/import_candles.py candles.csv
+```
+
+**Backtest a strategy** (fills on the next candle's open, stop counted first if
+a candle touches both, charges included):
+
+```bash
+.venv/bin/python tools/backtest.py --strategy trend_pullback --split 2026-12-01 --trades
+```
+
+**Try a new idea:** ask Claude to write it in `research/strategies/` and
+backtest it. Drafts can never trade. A strategy trades only after you copy it
+into `trading/strategies.py` and add its name to `approved_strategies` in
+`config.json`.
+
+**Replay a recorded day through the agent** with a simulated clock. A stand-in
+`groww` server only shows candles that had finished by the simulated time:
+
+```bash
+.venv/bin/python tools/replay.py --day 2026-12-21 --dry-run      # list the steps
+```
+```bash
+.venv/bin/python tools/replay.py --day 2026-12-21 --max-steps 5  # quick try
+```
+
+A full day is about 70 Claude runs on your plan's usage, so start small.
+Results go to `state_replay/<day>/`, not your real journal.
+
+**Failure-mode report** (rejected proposals by type, hook blocks, stale data,
+tool errors, tool calls per cycle, research coverage, P&L):
+
+```bash
+.venv/bin/python tools/evaluate.py --from 2026-12-01 --to 2026-12-31
+```
+
 ## Dashboard and daily P&L report
 
 `dashboard.py` only reads the journal (`state/agent.db`, or `state/journal.jsonl`

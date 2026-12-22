@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 
-from trading import core, db, indicators, plans, proposals, research  # noqa: E402
+from trading import backtest, core, db, indicators, metrics, plans, proposals, research  # noqa: E402
 
 mcp = FastMCP("paper")
 
@@ -134,6 +134,37 @@ def exit_trade(symbol: str, price: float, reason: str) -> dict:
     """Close a paper position early at the given last traded price."""
     cfg, state, now = _ctx()
     return core.close_position(cfg, state, symbol, price, reason or "manual", now)
+
+
+@mcp.tool()
+def store_historical_candles(symbol: str, candles: list[Any]) -> dict:
+    """Store past 5-minute candles (from Groww) for backtests and replays.
+    Each candle is [timestamp, open, high, low, close, volume] or a dict with
+    those keys. Re-storing the same candles is harmless."""
+    rows = indicators.to_rows(candles)
+    return {"stored": db.record_candles(symbol, rows), "skipped": len(candles) - len(rows)}
+
+
+@mcp.tool()
+def run_backtest(strategy: str, symbols: list[str] | None = None, start: str | None = None,
+                 end: str | None = None, split: str | None = None, sides: str = "both") -> dict:
+    """Backtest a strategy (built-in, or a draft in research/strategies/<name>.py)
+    on stored candles. start/end/split are YYYY-MM-DD; split is the first
+    out-of-sample day. Returns the summary, in/out-of-sample results and the
+    last 20 trades. Results after charges; see trading/backtest.py for fill rules."""
+    cfg = core.load_config()
+    r = backtest.run(cfg, strategy, symbols or cfg["watchlist"], start, end, split, sides)
+    if "trades" in r:
+        r["trades"] = r["trades"][-20:]
+    return r
+
+
+@mcp.tool()
+def evaluate_agent(start: str, end: str) -> dict:
+    """Failure-mode report for the agent between two dates (YYYY-MM-DD):
+    proposal rejections by type, hook blocks, stale data, tool errors, tool calls
+    per cycle, research coverage and net P&L."""
+    return metrics.evaluate(start, end)
 
 
 if __name__ == "__main__":

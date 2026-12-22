@@ -124,6 +124,8 @@ def summarize(candles: list[Any], prev_day_candles: list[Any] | None = None) -> 
         "day_low": r(min(b[2] for b in bars)),
         "low_last3": r(min(b[2] for b in bars[-3:])),
         "high_last3": r(max(b[1] for b in bars[-3:])),
+        "opening_range_high": r(max(b[1] for b in bars[:3])),   # first 15 minutes
+        "opening_range_low": r(min(b[2] for b in bars[:3])),
         "volume_vs_avg20": r(last[4] / (sum(vols) / len(vols))) if vols and sum(vols) else None,
         "trend": trend,
     }
