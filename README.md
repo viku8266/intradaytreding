@@ -44,6 +44,9 @@ the Claude settings. To change a rule, edit `config.json` yourself.
 
 ## Setup (on your Google Cloud VM or laptop)
 
+For a full step-by-step Google Cloud VM setup and daily routine for paper
+trading on live prices, see [docs/VM_SETUP.md](docs/VM_SETUP.md).
+
 1. Clone this repository onto the machine and go into it:
    ```bash
    git clone https://github.com/viku8266/intradaytreding.git && cd intradaytreding

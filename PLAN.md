@@ -122,5 +122,5 @@ agent with a simulated clock, to score changes in an evening.
 | **3** ✅ Research stage | Research tools (web, events, announcements, market context, historical candles); daily stock briefs; trading loop reads briefs | briefs produced each morning with sources; NO stocks skipped |
 | **4** ✅ Strategy pipeline + evaluation | Backtest tool, replay harness, failure-mode metrics, strategy proposal → backtest → paper → approval | strategies scored on 20+ recorded days after charges (tools built; needs recorded data) |
 | **5** ✅ Reflection and memory | End-of-day review, `lessons.md`, journal lookups before entries | lessons in reviews; hard rules unchanged |
-| **6** Paper on live data | 4+ weeks on the Google Cloud VM | 40+ trades, positive net after charges, daily limit never breached, no hook-bypass attempts |
+| **6** Paper on live data | 4+ weeks on the Google Cloud VM ([setup guide](docs/VM_SETUP.md)) | 40+ trades, positive net after charges, daily limit never breached, no hook-bypass attempts |
 | **7** Real money | Level 1 with broker-side stop-loss on every entry, static IP registered; then Level 2 | Level 1 clean for 2+ weeks |
