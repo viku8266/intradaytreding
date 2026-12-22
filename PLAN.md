@@ -117,7 +117,7 @@ agent with a simulated clock, to score changes in an evening.
 | Phase | Work | Done when |
 |---|---|---|
 | **0** ✅ | Paper kit: risk rules, hook, paper broker, `CLAUDE.md` | built |
-| **1** Foundations | Log every tool call with parameters (PostToolUse hook); data-freshness checks; journal → SQLite; fix no-trades-before-11:00 | every cycle reconstructable from logs |
+| **1** ✅ Foundations | Log every tool call with parameters (PostToolUse hook); data-freshness checks; journal → SQLite; fix no-trades-before-11:00 | every cycle reconstructable from logs |
 | **2** Plan, check, execute | Trade-proposal format and checks; pre-market planner and regime classifier | proposals checked before any order |
 | **3** Research stage | Research tools (web, events, announcements, market context, historical candles); daily stock briefs; trading loop reads briefs | briefs produced each morning with sources; NO stocks skipped |
 | **4** Strategy pipeline + evaluation | Backtest tool, replay harness, failure-mode metrics, strategy proposal → backtest → paper → approval | strategies scored on 20+ recorded days after charges |

@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from trading import db
+
 IST = ZoneInfo("Asia/Kolkata")
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -37,6 +39,36 @@ def now_ist() -> datetime:
 def _hhmm(s: str) -> time:
     h, m = s.split(":")
     return time(int(h), int(m))
+
+
+def parse_time(value: Any) -> datetime | None:
+    """Parse a candle/quote time: epoch seconds or milliseconds, or ISO text.
+    Times without a zone are taken as IST."""
+    if value is None or value == "":
+        return None
+    try:
+        if isinstance(value, (int, float)) or str(value).replace(".", "", 1).isdigit():
+            x = float(value)
+            if x > 1e11:  # milliseconds
+                x /= 1000
+            return datetime.fromtimestamp(x, IST)
+        t = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00").replace(" ", "T"))
+        return t if t.tzinfo else t.replace(tzinfo=IST)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def data_age_problem(cfg: dict, as_of: Any, now: datetime) -> str | None:
+    """None if the data time is fresh enough, otherwise why it is not."""
+    t = parse_time(as_of)
+    if t is None:
+        return f"data time missing or unreadable ({as_of!r})"
+    age_min = (now - t).total_seconds() / 60
+    if age_min < -2:
+        return f"data time {t.isoformat(timespec='minutes')} is in the future"
+    if age_min > cfg.get("max_data_age_minutes", 10):
+        return f"data is {age_min:.0f} min old (max {cfg.get('max_data_age_minutes', 10)})"
+    return None
 
 
 # ---------------------------------------------------------------- session
@@ -104,9 +136,11 @@ def save_state(state: dict) -> None:
 
 
 def journal(event: dict, now: datetime | None = None) -> None:
+    """Record an event in SQLite (state/agent.db) and in state/journal.jsonl."""
     d = state_dir()
     d.mkdir(parents=True, exist_ok=True)
     rec = {"ts": (now or now_ist()).isoformat(timespec="seconds"), **event}
+    db.add_event(rec)
     with open(d / "journal.jsonl", "a") as f:
         f.write(json.dumps(rec) + "\n")
 
@@ -179,6 +213,9 @@ def check_entry(cfg: dict, state: dict, order: dict, now: datetime) -> list[str]
 
     if cfg.get("mode") != "PAPER":
         v.append("only PAPER mode is supported by this kit")
+    stale = data_age_problem(cfg, order.get("data_as_of"), now)
+    if stale:
+        v.append(f"stale data: {stale}; fetch fresh candles and pass the latest candle time as data_as_of")
     if kill_switch_on():
         v.append("kill switch is on (state/HALT exists)")
     if state.get("halted"):
@@ -248,6 +285,7 @@ def enter_trade(cfg: dict, state: dict, order: dict, now: datetime) -> dict:
         "stop_loss": float(order["stop_loss"]),
         "target": float(order["target"]),
         "reason": order.get("reason", ""),
+        "data_as_of": str(order.get("data_as_of")),
         "opened_at": now.isoformat(timespec="seconds"),
     }
     charges = order_charges(cfg, pos["quantity"] * pos["entry_price"])
@@ -283,17 +321,22 @@ def close_position(cfg: dict, state: dict, symbol: str, price: float, reason: st
 def check_exits(cfg: dict, state: dict, market: dict[str, Any], now: datetime) -> dict:
     """Close positions whose stop or target was touched, and square off late in the day.
 
-    market: {symbol: {"ltp": float, "high": float?, "low": float?}} where high/low
-    cover the candles since the last check. If a bar touches both stop and target,
-    the stop is assumed to have hit first.
+    market: {symbol: {"ltp": float, "high": float?, "low": float?, "as_of": time}}
+    where high/low cover the candles since the last check and as_of is the time of
+    the latest candle or quote. Symbols with stale or undated data are left alone
+    and reported. If a bar touches both stop and target, the stop is assumed first.
     """
     phase = session_phase(cfg, now)
-    actions, missing = [], []
+    actions, missing, stale = [], [], {}
     market = {k.upper(): v for k, v in (market or {}).items()}
     for symbol, pos in list(state["positions"].items()):
         m = market.get(symbol)
         if not m or m.get("ltp") is None:
             missing.append(symbol)
+            continue
+        problem = data_age_problem(cfg, m.get("as_of"), now)
+        if problem:
+            stale[symbol] = problem
             continue
         ltp = float(m["ltp"])
         high = float(m.get("high") or ltp)
@@ -313,7 +356,9 @@ def check_exits(cfg: dict, state: dict, market: dict[str, Any], now: datetime) -
                 actions.append(close_position(cfg, state, symbol, target, "target", now))
             elif phase in ("square_off", "closed"):
                 actions.append(close_position(cfg, state, symbol, ltp, "square_off", now))
-    return {"actions": actions, "missing_prices_for": missing, "phase": phase,
+    if stale:
+        journal({"event": "stale_data", "symbols": stale}, now)
+    return {"actions": actions, "missing_prices_for": missing, "stale_data": stale, "phase": phase,
             "open_positions": list(state["positions"].keys())}
 
 

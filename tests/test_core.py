@@ -14,6 +14,7 @@ from trading import core, indicators  # noqa: E402
 MON_1000 = datetime(2026, 12, 21, 10, 0, tzinfo=core.IST)   # Monday
 MON_1512 = datetime(2026, 12, 21, 15, 12, tzinfo=core.IST)
 SAT_1000 = datetime(2026, 12, 19, 10, 0, tzinfo=core.IST)
+FRESH = "2026-12-21T09:55:00+05:30"
 
 
 @pytest.fixture(autouse=True)
@@ -28,7 +29,8 @@ def cfg():
 
 def order(**kw):
     o = dict(symbol="INFY", side="BUY", quantity=5, entry_price=1500.0,
-             stop_loss=1485.0, target=1530.0, reason="test")
+             stop_loss=1485.0, target=1530.0, reason="test",
+             data_as_of="2026-12-21T09:55:00+05:30")
     o.update(kw)
     return o
 
@@ -64,7 +66,7 @@ def test_paper_trade_stop_loss_and_halt(cfg):
     s = core.load_state(MON_1000)
     assert core.enter_trade(cfg, s, order(), MON_1000)["ok"]
     assert not core.enter_trade(cfg, s, order(symbol="TCS"), MON_1000)["ok"]  # max 1 open
-    r = core.check_exits(cfg, s, {"INFY": {"ltp": 1490, "high": 1502, "low": 1484}}, MON_1000)
+    r = core.check_exits(cfg, s, {"INFY": {"ltp": 1490, "high": 1502, "low": 1484, "as_of": FRESH}}, MON_1000)
     trade = r["actions"][0]["trade"]
     assert trade["exit_reason"] == "stop_loss" and trade["exit_price"] == 1485.0
     assert trade["pnl"] == -75.0
@@ -75,13 +77,13 @@ def test_paper_trade_stop_loss_and_halt(cfg):
 def test_short_target_and_square_off(cfg):
     s = core.load_state(MON_1000)
     assert core.enter_trade(cfg, s, order(side="SELL", stop_loss=1515.0, target=1470.0), MON_1000)["ok"]
-    r = core.check_exits(cfg, s, {"INFY": {"ltp": 1480, "high": 1490, "low": 1469}}, MON_1000)
+    r = core.check_exits(cfg, s, {"INFY": {"ltp": 1480, "high": 1490, "low": 1469, "as_of": FRESH}}, MON_1000)
     assert r["actions"][0]["trade"]["exit_reason"] == "target"
     assert r["actions"][0]["trade"]["pnl"] == 150.0
 
     s = core.load_state(MON_1000)
     assert core.enter_trade(cfg, s, order(symbol="TCS"), MON_1000)["ok"]
-    r = core.check_exits(cfg, s, {"TCS": {"ltp": 1503}}, MON_1512)
+    r = core.check_exits(cfg, s, {"TCS": {"ltp": 1503, "as_of": "2026-12-21T15:10:00+05:30"}}, MON_1512)
     assert r["actions"][0]["trade"]["exit_reason"] == "square_off"
 
 
@@ -93,7 +95,7 @@ def test_daily_loss_limit_halts(cfg):
         res = core.enter_trade(cfg, s, order(symbol=sym), MON_1000)
         if not res["ok"]:
             break
-        core.check_exits(cfg, s, {sym: {"ltp": 1484}}, MON_1000)
+        core.check_exits(cfg, s, {sym: {"ltp": 1484, "as_of": FRESH}}, MON_1000)
     s = core.load_state(MON_1000)
     # can never lose much more than the limit, and must stop trading at it
     assert core.net_pnl(s) >= -cfg["daily_max_loss"] - 5
@@ -120,7 +122,7 @@ def test_hook_blocks_real_orders_allows_reads():
     assert run_hook({"tool_name": "mcp__groww__get_order_list", "tool_input": {}}).returncode == 0
 
 
-def test_hook_checks_paper_entries():
+def test_hook_checks_paper_entries_and_logs_blocks():
     r = run_hook({"tool_name": "mcp__paper__enter_trade", "tool_input": order(stop_loss=1600)})
     assert r.returncode == 2 and "BLOCKED" in r.stderr
     r = run_hook({"tool_name": "mcp__paper__enter_trade", "tool_input": {"symbol": "INFY"}})

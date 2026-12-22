@@ -1,7 +1,8 @@
 """Read-only P&L report and web dashboard for the paper-trading agent.
 
-It only reads state/journal.jsonl and state/paper_state.json; it never writes
-to state/ and cannot place or change trades.
+It only reads the journal (state/agent.db, or state/journal.jsonl if there is
+no database yet) and state/paper_state.json; it never writes to state/ and
+cannot place or change trades.
 
     .venv/bin/python dashboard.py --report          # daily P&L table in the terminal
     .venv/bin/python dashboard.py --serve           # dashboard on http://127.0.0.1:8080
@@ -26,6 +27,18 @@ def state_dir() -> Path:
 
 
 def load_journal(path: Path | None = None) -> list[dict]:
+    if path is None:
+        db_file = state_dir() / "agent.db"
+        if db_file.exists():
+            import sqlite3
+            try:
+                conn = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True)
+                try:
+                    return [json.loads(r[0]) for r in conn.execute("SELECT data FROM events ORDER BY id")]
+                finally:
+                    conn.close()
+            except sqlite3.Error:
+                pass  # fall back to the JSONL copy
     path = path or state_dir() / "journal.jsonl"
     if not path.exists():
         return []

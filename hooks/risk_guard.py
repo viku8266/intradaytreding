@@ -34,6 +34,12 @@ def main() -> None:
     if name.startswith("mcp__groww__"):
         suffix = name[len("mcp__groww__"):]
         if MUTATING.search(suffix) and not READ_ONLY.match(suffix):
+            try:
+                from trading import core
+                core.journal({"event": "hook_blocked", "tool": name, "order": tool_input,
+                              "violations": ["real order tools are blocked in PAPER mode"]})
+            except Exception:
+                pass  # blocking matters more than logging
             block(f"{name} can change real orders. This kit is PAPER-only: use mcp__paper__enter_trade instead.")
         return
 

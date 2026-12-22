@@ -1,5 +1,8 @@
 {
-  "enabledMcpjsonServers": ["paper", "groww"],
+  "enabledMcpjsonServers": [
+    "paper",
+    "groww"
+  ],
   "permissions": {
     "allow": [
       "mcp__paper",
@@ -28,6 +31,17 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.venv/bin/python \"$CLAUDE_PROJECT_DIR\"/hooks/risk_guard.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.venv/bin/python \"$CLAUDE_PROJECT_DIR\"/hooks/log_tool_call.py"
           }
         ]
       }

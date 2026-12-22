@@ -54,16 +54,34 @@ def atr(bars: list[tuple], period: int = 14) -> float | None:
     return a
 
 
-def summarize(candles: list[Any]) -> dict:
-    """Candles must be today's intraday bars, oldest first."""
-    bars = [_bar(c) for c in candles]
-    if len(bars) < 5:
-        return {"error": f"need at least 5 candles, got {len(bars)}"}
-    closes = [b[3] for b in bars]
+def _time_of(c: Any):
+    if isinstance(c, dict):
+        for k in ("timestamp", "time", "ts", "datetime", "date", "t"):
+            if k in c:
+                return c[k]
+        return None
+    return c[0] if len(c) > 5 else None
+
+
+def summarize(candles: list[Any], prev_day_candles: list[Any] | None = None) -> dict:
+    """candles: today's intraday bars, oldest first.
+    prev_day_candles: the previous trading day's bars (same interval), oldest first.
+    They seed EMA, RSI, ATR and the volume average, so those are ready from the
+    first candles of the day. VWAP, day high/low and recent highs/lows use today only."""
+    today = [_bar(c) for c in candles]
+    prev = [_bar(c) for c in (prev_day_candles or [])]
+    if len(today) < 3:
+        return {"error": f"need at least 3 candles from today, got {len(today)}"}
+    series = prev + today
+    if len(series) < 22:
+        return {"error": f"need at least 22 candles including the previous day, got {len(series)}; "
+                         "pass prev_day_candles"}
+    bars = today
+    closes = [b[3] for b in series]
     pv = sum((b[1] + b[2] + b[3]) / 3 * b[4] for b in bars)
     vol = sum(b[4] for b in bars)
     last = bars[-1]
-    vols = [b[4] for b in bars[-21:-1]]
+    vols = [b[4] for b in series[-21:-1]]
     r = lambda x: None if x is None else round(x, 2)  # noqa: E731
     e9, e21 = ema(closes, 9), ema(closes, 21)
     vwap = pv / vol if vol else None
@@ -73,15 +91,20 @@ def summarize(candles: list[Any]) -> dict:
             trend = "up"
         elif last[3] < vwap and e9 < e21:
             trend = "down"
+    from trading.core import parse_time  # local import: core imports nothing from here
+
+    t = parse_time(_time_of(candles[-1]))
     return {
-        "bars": len(bars),
+        "bars_today": len(bars),
+        "bars_prev_day": len(prev),
+        "last_candle_time": t.isoformat(timespec="minutes") if t else None,
         "last_close": r(last[3]),
         "last_candle": "green" if last[3] > last[0] else "red" if last[3] < last[0] else "doji",
         "vwap": r(vwap),
         "ema9": r(e9),
         "ema21": r(e21),
         "rsi14": r(rsi(closes)),
-        "atr14": r(atr(bars)),
+        "atr14": r(atr(series)),
         "day_high": r(max(b[1] for b in bars)),
         "day_low": r(min(b[2] for b in bars)),
         "low_last3": r(min(b[2] for b in bars[-3:])),

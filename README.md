@@ -10,7 +10,8 @@ Groww tool that could place, modify or cancel one.
                ├─ groww MCP  (read-only: prices, 5-min candles)
                ├─ paper MCP  (account, indicators, sizing, enter/exit, stop & target checks)
                └─ hooks/risk_guard.py  (blocks real orders + any entry that breaks a rule)
-           →  state/paper_state.json, state/journal.jsonl
+               └─ hooks/log_tool_call.py (records every tool call)
+           →  state/paper_state.json, state/agent.db (SQLite), state/journal.jsonl
 ```
 
 ## Risk rules (`config.json`)
@@ -88,9 +89,18 @@ tail -n 20 state/journal.jsonl
 ```
 Every entry, exit, rejection and blocked call is in the journal, with the reason.
 
+**Query the SQLite journal** (`state/agent.db`). The `events` table holds entries,
+exits, rejections, blocks and stale-data skips; `tool_calls` holds every tool call
+with its input and output (output cut at 4,000 characters). For example, today's
+tool calls per tool:
+```bash
+sqlite3 state/agent.db "SELECT tool_name, COUNT(*), SUM(is_error) FROM tool_calls WHERE day = date('now','+330 minutes') GROUP BY tool_name"
+```
+
 ## Dashboard and daily P&L report
 
-`dashboard.py` only reads `state/journal.jsonl` and `state/paper_state.json`.
+`dashboard.py` only reads the journal (`state/agent.db`, or `state/journal.jsonl`
+before the database exists) and `state/paper_state.json`.
 It has no way to place or change trades.
 
 Daily P&L table in the terminal (run it after 15:30 each day):

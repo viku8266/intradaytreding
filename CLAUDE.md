@@ -19,8 +19,10 @@ then stop. One cycle should take a few tool calls, not an open-ended session.
 2. **Manage open positions** (if any).
    - For each open symbol, get the last traded price and today's 5-minute
      candles from Groww.
-   - Call `mcp__paper__check_exits` with, per symbol, `ltp`, and the highest
-     `high` and lowest `low` of the candles since the position's `opened_at`.
+   - Call `mcp__paper__check_exits` with, per symbol, `ltp`, the highest `high`
+     and lowest `low` of the candles since the position's `opened_at`, and
+     `as_of` = the time of the latest candle. Anything listed under `stale_data`
+     was left alone: fetch again next cycle and mention it in the report.
    - It closes positions at stop-loss, target, or square-off time. Don't
      second-guess it. Only call `mcp__paper__exit_trade` early if the setup is
      clearly broken (e.g. a long whose price has closed back below VWAP with
@@ -28,16 +30,20 @@ then stop. One cycle should take a few tool calls, not an open-ended session.
 
 3. **Look for a new entry** only if `phase` is `entry_window`, `trades_left` > 0,
    no position is open (max 1 at a time), and `loss_room_left` > 0.
-   - For each watchlist symbol, get today's 5-minute candles from Groww and call
-     `mcp__paper__compute_indicators` with them. Never compute indicators by eye.
+   - For each watchlist symbol, get today's 5-minute candles **and the previous
+     trading day's 5-minute candles** from Groww, and call
+     `mcp__paper__compute_indicators(candles, prev_day_candles)`. The previous
+     day seeds EMA/RSI/ATR so they work from the first candles of the day.
+     Never compute indicators by eye.
    - Apply the strategy below. If nothing qualifies, do nothing. **No trade is a
      perfectly good outcome.**
 
 4. **Enter at most one trade per cycle**, the clearest setup.
    - Get a fresh last traded price from Groww. Use it as `entry_price`.
    - Call `mcp__paper__size_position(entry_price, stop_loss)`. If quantity is 0, skip.
-   - Call `mcp__paper__enter_trade` with that quantity and a one-sentence reason
-     that names the indicator values you used.
+   - Call `mcp__paper__enter_trade` with that quantity, a one-sentence reason
+     that names the indicator values you used, and `data_as_of` = the
+     `last_candle_time` from `compute_indicators`. Stale data is refused.
    - If it is rejected, don't retry with tweaked numbers to squeeze past a rule.
 
 5. **Report** in 1–3 lines: what you did and why, net P&L today, trades left.
@@ -61,8 +67,9 @@ in this cycle. Don't make up or remember prices.
 EMA9 or VWAP, `last_candle` red, `rsi14` between 30 and 50, volume ≥ 1.0,
 stop above `high_last3` (at least 0.5 × ATR and 0.25% of price), target entry − 2 × (stop − entry).
 
-**Skip** a symbol when: `compute_indicators` returns an error, `ema21` is null
-(fewer than 21 candles, i.e. before about 11:00 IST), the day's range is unusually wide (`day_high` − `day_low` > 4 × `atr14`),
+**Skip** a symbol when: `compute_indicators` returns an error (e.g. fewer than 3
+candles today, i.e. before about 09:30 IST, or the previous day's candles are
+missing), `last_candle_time` is more than 10 minutes old, the day's range is unusually wide (`day_high` − `day_low` > 4 × `atr14`),
 or the stock moved more than 3% from VWAP (chasing).
 
 ## Hard rules (also enforced in code; never try to change them)
