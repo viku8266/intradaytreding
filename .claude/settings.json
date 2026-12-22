@@ -36,7 +36,9 @@
       "Edit(.claude/**)",
       "Write(.claude/**)",
       "Edit(.mcp.json)",
-      "Write(.mcp.json)"
+      "Write(.mcp.json)",
+      "Bash(*lessons.py approve*)",
+      "Bash(*lessons.py reject*)"
     ]
   },
   "hooks": {

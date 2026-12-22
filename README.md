@@ -11,9 +11,10 @@ Groww tool that could place, modify or cancel one.
 /loop 5m  →  Claude Code reads CLAUDE.md
                ├─ groww MCP  (read-only: prices, 5-min candles)
                ├─ paper MCP  (account, indicators → snapshot, daily plan,
-               │              propose_trade → enter_trade(proposal_id), exits)
+               │              lookup_history → propose_trade → enter_trade(proposal_id), exits)
                ├─ hooks/risk_guard.py  (blocks real orders; re-checks the proposal before entry)
                └─ hooks/log_tool_call.py (records every tool call)
+15:35  "review today"         →  verdict per trade, mistakes, lessons checked; proposes lessons you approve
            →  state/paper_state.json, state/agent.db (SQLite), state/journal.jsonl
 ```
 
@@ -128,6 +129,39 @@ tool calls per tool:
 ```bash
 sqlite3 state/agent.db "SELECT tool_name, COUNT(*), SUM(is_error) FROM tool_calls WHERE day = date('now','+330 minutes') GROUP BY tool_name"
 ```
+
+## End-of-day review and lessons (Phase 5)
+
+After 15:30, inside Claude Code:
+
+```
+review today per CLAUDE.md
+```
+
+Claude reads the facts the code computed: each trade, how far price moved for
+and against it, whether the target was hit after a stop-out, and rejected
+proposals by type. It gives every trade a verdict, lists mistakes, checks every
+approved lesson, and may propose up to 3 new lessons with evidence. Read it with:
+
+```bash
+.venv/bin/python tools/review.py --day 2026-12-21
+```
+
+**Lessons only count once you approve them**, in your own terminal (Claude is
+blocked from running these):
+
+```bash
+.venv/bin/python tools/lessons.py list --status proposed
+```
+```bash
+.venv/bin/python tools/lessons.py approve 3
+```
+
+Use `reject` for a bad lesson and `retire` for one that's out of date. Approved
+lessons are shown to Claude before every trade proposal, through
+`lookup_history`, which the code requires within 30 minutes of each proposal.
+Lessons are guidance only: they can't change any limit or rule enforced in code.
+Keep about 10 at most.
 
 ## Testing strategies and the agent (Phase 4)
 

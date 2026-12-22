@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 
-from trading import backtest, core, db, indicators, metrics, plans, proposals, research  # noqa: E402
+from trading import backtest, core, db, indicators, metrics, plans, proposals, research, review  # noqa: E402
 
 mcp = FastMCP("paper")
 
@@ -134,6 +134,41 @@ def exit_trade(symbol: str, price: float, reason: str) -> dict:
     """Close a paper position early at the given last traded price."""
     cfg, state, now = _ctx()
     return core.close_position(cfg, state, symbol, price, reason or "manual", now)
+
+
+@mcp.tool()
+def lookup_history(symbol: str, setup: str | None = None, side: str | None = None) -> dict:
+    """Past trades (last 60 days) for this stock, this stock + setup + side, and
+    the setup across all stocks; recent mistakes from reviews that mention the
+    stock; and the approved lessons. Required before proposing a trade in a
+    stock (within 30 minutes)."""
+    return review.history(core.load_config(), symbol, setup, side, core.now_ist())
+
+
+@mcp.tool()
+def get_lessons() -> dict:
+    """Lessons the human has approved (follow them as guidance), and how many
+    proposed lessons are waiting for the human."""
+    return {"approved": [{"id": l["id"], "text": l["text"]} for l in db.get_lessons("approved")],
+            "proposed_waiting": len(db.get_lessons("proposed"))}
+
+
+@mcp.tool()
+def get_day_review_facts(day: str | None = None) -> dict:
+    """Facts for the end-of-day review (default today): plan, briefs, every
+    trade with how far price moved for/against it and what happened after the
+    exit, rejected proposals by type, hook blocks, approved lessons."""
+    return review.facts(core.load_config(), day or core.now_ist().date().isoformat())
+
+
+@mcp.tool()
+def save_day_review(review_data: dict[str, Any]) -> dict:
+    """Save the end-of-day review (CLAUDE.md, section C). Allowed after 15:30
+    with no open positions. Needs summary, trade_verdicts for every trade,
+    lessons_checked for every approved lesson, and optionally mistakes,
+    went_well, notes_for_human and up to 3 proposed_lessons with evidence
+    (trade or proposal ids). Claims about trades not in the journal are rejected."""
+    return review.save(core.load_config(), review_data, core.now_ist())
 
 
 @mcp.tool()

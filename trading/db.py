@@ -75,6 +75,27 @@ CREATE TABLE IF NOT EXISTS briefs (
     data TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS briefs_day ON briefs(day, symbol, revision);
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    day TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lessons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    source_day TEXT NOT NULL,
+    text TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    status TEXT NOT NULL,              -- proposed / approved / rejected / retired
+    decided_at TEXT,
+    note TEXT
+);
+CREATE TABLE IF NOT EXISTS history_lookups (
+    ts TEXT NOT NULL,
+    day TEXT NOT NULL,
+    symbol TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS candles (
     symbol TEXT NOT NULL,
     ts TEXT NOT NULL,
@@ -257,3 +278,54 @@ def get_candles(symbol: str, day: str) -> list[tuple]:
         return conn.execute("SELECT ts, open, high, low, close, volume FROM candles "
                             "WHERE symbol = ? AND substr(ts, 1, 10) = ? ORDER BY ts",
                             (symbol.upper(), day)).fetchall()
+
+
+# ---------------------------------------------------------------- reflection and memory
+
+def save_review(ts: str, day: str, review: dict) -> int:
+    with closing(connect()) as conn, conn:
+        return conn.execute("INSERT INTO reviews (ts, day, data) VALUES (?, ?, ?)",
+                            (ts, day, json.dumps(review))).lastrowid
+
+
+def get_review(day: str) -> dict | None:
+    with closing(connect()) as conn:
+        row = conn.execute("SELECT ts, data FROM reviews WHERE day = ? ORDER BY id DESC LIMIT 1", (day,)).fetchone()
+    return {**json.loads(row[1]), "saved_at": row[0]} if row else None
+
+
+def add_lesson(ts: str, source_day: str, text: str, evidence: list) -> int:
+    with closing(connect()) as conn, conn:
+        return conn.execute("INSERT INTO lessons (ts, source_day, text, evidence, status) VALUES (?, ?, ?, ?, 'proposed')",
+                            (ts, source_day, text, json.dumps(evidence))).lastrowid
+
+
+def get_lessons(status: str | None = None) -> list[dict]:
+    q = "SELECT id, ts, source_day, text, evidence, status, decided_at, note FROM lessons"
+    args: tuple = ()
+    if status:
+        q += " WHERE status = ?"
+        args = (status,)
+    with closing(connect()) as conn:
+        rows = conn.execute(q + " ORDER BY id", args).fetchall()
+    return [{"id": r[0], "ts": r[1], "source_day": r[2], "text": r[3], "evidence": json.loads(r[4]),
+             "status": r[5], "decided_at": r[6], "note": r[7]} for r in rows]
+
+
+def set_lesson_status(lesson_id: int, status: str, ts: str, note: str | None = None) -> bool:
+    with closing(connect()) as conn, conn:
+        cur = conn.execute("UPDATE lessons SET status = ?, decided_at = ?, note = ? WHERE id = ?",
+                           (status, ts, note, lesson_id))
+        return cur.rowcount == 1
+
+
+def add_history_lookup(ts: str, symbol: str) -> None:
+    with closing(connect()) as conn, conn:
+        conn.execute("INSERT INTO history_lookups (ts, day, symbol) VALUES (?, ?, ?)", (ts, ts[:10], symbol.upper()))
+
+
+def last_history_lookup(symbol: str, day: str) -> str | None:
+    with closing(connect()) as conn:
+        row = conn.execute("SELECT MAX(ts) FROM history_lookups WHERE day = ? AND symbol = ?",
+                           (day, symbol.upper())).fetchone()
+    return row[0] if row else None

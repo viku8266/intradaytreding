@@ -53,6 +53,8 @@
     "tickertape.in",
     "groww.in"
   ],
+  "require_history_lookup": true,
+  "history_lookup_minutes": 30,
   "_notes": {
     "mode": "PAPER only. The risk hook blocks every Groww order tool; real orders are not wired up in this kit.",
     "risk_per_trade_pct": "Max loss if a stop-loss is hit, as % of capital. 1% of 10000 = Rs 100.",
@@ -66,6 +68,7 @@
     "max_gap_pct": "A stock that gaps more than this % at the open can't be marked trade_today in its brief.",
     "block_web_during_market": "Web search/fetch is blocked 09:15-15:30 on trading days so news can't feed the trading loop.",
     "research_domains": "Sources allowed in briefs. Add company investor-relations sites here if you want them.",
-    "approved_strategies": "Strategies allowed to trade. Add one only after it passes a backtest and paper trading. Only you edit this; Claude can't."
+    "approved_strategies": "Strategies allowed to trade. Add one only after it passes a backtest and paper trading. Only you edit this; Claude can't.",
+    "require_history_lookup": "A trade proposal needs a lookup_history call for that stock within history_lookup_minutes."
   }
 }

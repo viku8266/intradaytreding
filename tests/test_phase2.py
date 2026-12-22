@@ -65,6 +65,8 @@ def with_briefs(cfg):
 
 def with_plan(cfg, plan=PLAN):
     with_briefs(cfg)
+    for sym in ("INFY", "TCS", "SBIN"):            # Phase 5: history looked up before proposing
+        db.add_history_lookup(NOW.isoformat(timespec="seconds"), sym)
     r = plans.save(cfg, plan, PRE)
     assert r["ok"], r
 

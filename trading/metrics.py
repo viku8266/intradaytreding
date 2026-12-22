@@ -13,6 +13,7 @@ CATEGORIES = [
                                           "stop_loss < entry", "target < entry", "is for ", "not found",
                                           "missing or has a bad field", "confidence must", "give a reason")),
     ("planning: stale data", ("stale data",)),
+    ("planning: skipped history lookup", ("lookup_history",)),
     ("goal: broke a risk rule", ("risk Rs", "position value", "total exposure", "daily loss limit",
                                  "too tight", "reward/risk", "trades per day", "open positions",
                                  "already holding", "entries only")),
@@ -38,6 +39,10 @@ def evaluate(start: str, end: str) -> dict:
                              (start, end)).fetchall()
         props = conn.execute("SELECT status, violations FROM proposals WHERE day BETWEEN ? AND ?",
                              (start, end)).fetchall()
+        reviews = conn.execute("SELECT COUNT(DISTINCT day) FROM reviews WHERE day BETWEEN ? AND ?",
+                               (start, end)).fetchone()[0]
+        lessons = dict(conn.execute("SELECT status, COUNT(*) FROM lessons WHERE source_day BETWEEN ? AND ? "
+                                    "GROUP BY status", (start, end)).fetchall())
         briefs = conn.execute("SELECT day, COUNT(DISTINCT symbol) FROM briefs WHERE day BETWEEN ? AND ? "
                               "GROUP BY day", (start, end)).fetchall()
 
@@ -76,6 +81,8 @@ def evaluate(start: str, end: str) -> dict:
         "research": {"days_with_briefs": len(briefs),
                      "avg_briefs_per_day": round(sum(n for _, n in briefs) / len(briefs), 1) if briefs else 0.0,
                      "briefs_rejected": kinds.get("brief_rejected", 0), "plans_rejected": kinds.get("plan_rejected", 0)},
+        "reflection": {"days_reviewed": reviews, "reviews_rejected": kinds.get("review_rejected", 0),
+                       "lessons": lessons},
         "efficiency": {"tool_calls": len(calls), "cycles": cycles,
                        "tool_calls_per_cycle": round(len(calls) / cycles, 1) if cycles else None,
                        "tool_error_rate_pct": round(100 * sum(tool_errors.values()) / len(calls), 1) if calls else 0.0,
@@ -98,6 +105,9 @@ def text_report(r: dict) -> str:
                   f"{c['executed_without_entry_event']} without a matching entry",
               f"Research: briefs on {rs['days_with_briefs']} days (avg {rs['avg_briefs_per_day']}/day), "
               f"{rs['briefs_rejected']} briefs and {rs['plans_rejected']} plans rejected",
+              f"Reflection: {r['reflection']['days_reviewed']} days reviewed, "
+              f"{r['reflection']['reviews_rejected']} reviews rejected (e.g. claimed trades not in the journal), "
+              f"lessons {r['reflection']['lessons'] or 'none'}",
               f"Efficiency: {e['tool_calls']} tool calls, {e['cycles']} cycles, "
               f"{e['tool_calls_per_cycle']} calls/cycle, tool error rate {e['tool_error_rate_pct']}%",
               f"  top tools: {e['top_tools']}",
