@@ -3,6 +3,9 @@
 state/agent.db
   events(id, ts, day, event, symbol, data)            -- entries, exits, rejections, blocks
   tool_calls(id, ts, day, session_id, tool_name, input, output, is_error)
+  snapshots(id, ts, day, symbol, data)                -- indicator results computed by code
+  daily_plans(id, ts, day, revision, data)            -- pre-market plan and its revisions
+  proposals(id, ts, day, symbol, status, data, violations, executed_at)
 """
 from __future__ import annotations
 
@@ -36,6 +39,31 @@ CREATE TABLE IF NOT EXISTS tool_calls (
     is_error INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS tool_calls_day ON tool_calls(day, tool_name);
+CREATE TABLE IF NOT EXISTS snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    day TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS daily_plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    day TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS daily_plans_day ON daily_plans(day, revision);
+CREATE TABLE IF NOT EXISTS proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    day TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    status TEXT NOT NULL,          -- approved | rejected | executed | failed
+    data TEXT NOT NULL,
+    violations TEXT NOT NULL,
+    executed_at TEXT
+);
 """
 
 
@@ -100,3 +128,73 @@ def tool_call_stats(day: str, path: Path | None = None) -> list[dict]:
             "SELECT tool_name, COUNT(*), SUM(is_error) FROM tool_calls WHERE day = ? "
             "GROUP BY tool_name ORDER BY COUNT(*) DESC", (day,)).fetchall()
     return [{"tool": t, "calls": c, "errors": e or 0} for t, c, e in rows]
+
+
+# ---------------------------------------------------------------- snapshots
+
+def add_snapshot(ts: str, symbol: str, data: dict) -> int:
+    with closing(connect()) as conn, conn:
+        cur = conn.execute("INSERT INTO snapshots (ts, day, symbol, data) VALUES (?, ?, ?, ?)",
+                           (ts, ts[:10], symbol.upper(), json.dumps(data)))
+        return cur.lastrowid
+
+
+def get_snapshot(snapshot_id: int) -> dict | None:
+    with closing(connect()) as conn:
+        row = conn.execute("SELECT ts, symbol, data FROM snapshots WHERE id = ?", (snapshot_id,)).fetchone()
+    if not row:
+        return None
+    return {"id": snapshot_id, "ts": row[0], "symbol": row[1], **json.loads(row[2])}
+
+
+# ---------------------------------------------------------------- daily plans
+
+def get_plan(day: str) -> dict | None:
+    with closing(connect()) as conn:
+        row = conn.execute("SELECT revision, ts, data FROM daily_plans WHERE day = ? "
+                           "ORDER BY revision DESC LIMIT 1", (day,)).fetchone()
+    if not row:
+        return None
+    return {**json.loads(row[2]), "revision": row[0], "saved_at": row[1]}
+
+
+def save_plan(ts: str, plan: dict) -> int:
+    day = ts[:10]
+    with closing(connect()) as conn, conn:
+        rev = conn.execute("SELECT COALESCE(MAX(revision), 0) + 1 FROM daily_plans WHERE day = ?",
+                           (day,)).fetchone()[0]
+        conn.execute("INSERT INTO daily_plans (ts, day, revision, data) VALUES (?, ?, ?, ?)",
+                     (ts, day, rev, json.dumps(plan)))
+    return rev
+
+
+# ---------------------------------------------------------------- proposals
+
+def add_proposal(ts: str, proposal: dict, violations: list[str]) -> int:
+    status = "rejected" if violations else "approved"
+    with closing(connect()) as conn, conn:
+        cur = conn.execute(
+            "INSERT INTO proposals (ts, day, symbol, status, data, violations) VALUES (?, ?, ?, ?, ?, ?)",
+            (ts, ts[:10], str(proposal.get("symbol", "?")).upper(), status,
+             json.dumps(proposal), json.dumps(violations)))
+        return cur.lastrowid
+
+
+def get_proposal(proposal_id: int) -> dict | None:
+    with closing(connect()) as conn:
+        row = conn.execute("SELECT ts, status, data, violations, executed_at FROM proposals WHERE id = ?",
+                           (proposal_id,)).fetchone()
+    if not row:
+        return None
+    return {"id": proposal_id, "ts": row[0], "status": row[1], "proposal": json.loads(row[2]),
+            "violations": json.loads(row[3]), "executed_at": row[4]}
+
+
+def set_proposal_status(proposal_id: int, status: str, ts: str | None = None, violations=None) -> None:
+    with closing(connect()) as conn, conn:
+        if violations is not None:
+            conn.execute("UPDATE proposals SET status = ?, executed_at = ?, violations = ? WHERE id = ?",
+                         (status, ts, json.dumps(violations), proposal_id))
+        else:
+            conn.execute("UPDATE proposals SET status = ?, executed_at = ? WHERE id = ?",
+                         (status, ts, proposal_id))

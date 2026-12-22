@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 
-from trading import core, indicators  # noqa: E402
+from trading import core, db, indicators, plans, proposals  # noqa: E402
 
 mcp = FastMCP("paper")
 
@@ -34,14 +34,34 @@ def get_account() -> dict:
 
 
 @mcp.tool()
-def compute_indicators(candles: list[Any], prev_day_candles: list[Any] | None = None) -> dict:
+def compute_indicators(symbol: str, candles: list[Any], prev_day_candles: list[Any] | None = None) -> dict:
     """Compute VWAP, EMA9, EMA21, RSI14, ATR14, recent highs/lows, trend and the
-    latest candle's time (last_candle_time) from 5-minute candles, oldest first.
+    latest candle's time (last_candle_time) from 5-minute candles, oldest first,
+    and store the result as a snapshot. Returns snapshot_id: a trade proposal
+    must reference it.
     candles: today's candles. prev_day_candles: the previous trading day's
     candles, which seed EMA/RSI/ATR so they are ready early in the day.
     Each candle is [timestamp, open, high, low, close, volume] or a dict with
     those keys. Pass the candles exactly as the Groww tool returned them."""
-    return indicators.summarize(candles, prev_day_candles)
+    result = indicators.summarize(candles, prev_day_candles)
+    sid = db.add_snapshot(core.now_ist().isoformat(timespec="seconds"), symbol, result)
+    return {"snapshot_id": sid, "symbol": symbol.upper(), **result}
+
+
+@mcp.tool()
+def save_daily_plan(plan: dict[str, Any]) -> dict:
+    """Save today's pre-market plan (see CLAUDE.md for the format): regime,
+    market_notes, max_trades, and per watchlist symbol whether it is tradeable,
+    allowed_setups and sides. After the market opens, a revision may only make
+    the plan stricter."""
+    return plans.save(core.load_config(), plan, core.now_ist())
+
+
+@mcp.tool()
+def get_daily_plan() -> dict:
+    """Today's plan (latest revision), or a note that there is none yet."""
+    plan = db.get_plan(core.now_ist().date().isoformat())
+    return plan or {"plan": None, "note": "No plan for today yet. Make one with save_daily_plan."}
 
 
 @mcp.tool()
@@ -52,17 +72,28 @@ def size_position(entry_price: float, stop_loss: float) -> dict:
 
 
 @mcp.tool()
-def enter_trade(symbol: str, side: str, quantity: int, entry_price: float,
-                stop_loss: float, target: float, reason: str, data_as_of: str) -> dict:
-    """Open a paper intraday position. side is BUY (long) or SELL (short).
-    entry_price must be the last traded price you just read from Groww.
-    data_as_of is the time of the latest candle you used (last_candle_time from
-    compute_indicators); stale data is refused.
-    Rejected with a list of violations if any risk rule fails."""
+def propose_trade(symbol: str, side: str, setup: str, quantity: int, entry_price: float,
+                  stop_loss: float, target: float, snapshot_id: int, confidence: str,
+                  reason: str) -> dict:
+    """Propose one paper trade. side is BUY (long) or SELL (short); setup is an
+    approved strategy (e.g. trend_pullback); entry_price is the last traded price
+    you just read from Groww; snapshot_id comes from compute_indicators for this
+    symbol; confidence is low, medium or high; reason names the indicator values.
+    The code checks the risk rules, today's plan and the strategy rules.
+    Returns proposal_id if approved, or the list of violations."""
     cfg, state, now = _ctx()
-    order = dict(symbol=symbol, side=side, quantity=quantity, entry_price=entry_price,
-                 stop_loss=stop_loss, target=target, reason=reason, data_as_of=data_as_of)
-    return core.enter_trade(cfg, state, order, now)
+    return proposals.propose(cfg, state, dict(
+        symbol=symbol, side=side, setup=setup, quantity=quantity, entry_price=entry_price,
+        stop_loss=stop_loss, target=target, snapshot_id=snapshot_id, confidence=confidence,
+        reason=reason), now)
+
+
+@mcp.tool()
+def enter_trade(proposal_id: int) -> dict:
+    """Execute an approved trade proposal (paper). The proposal is checked again;
+    it must be unused and younger than proposal_ttl_minutes."""
+    cfg, state, now = _ctx()
+    return proposals.execute(cfg, state, proposal_id, now)
 
 
 @mcp.tool()

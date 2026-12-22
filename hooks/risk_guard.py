@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse hook: the last line of defence, run by Claude Code before tool calls.
 
-- mcp__paper__enter_trade: re-checks every risk rule; blocks the call if any fails.
+- mcp__paper__enter_trade: re-checks the stored proposal (risk rules, daily plan,
+  strategy, expiry, not already used); blocks the call if anything fails.
 - mcp__groww__* tools that change orders (place/modify/cancel/...): always blocked.
   This kit is paper-only; read-only Groww tools (quotes, candles) pass through.
 
@@ -44,11 +45,11 @@ def main() -> None:
         return
 
     if name == "mcp__paper__enter_trade":
-        from trading import core
+        from trading import core, proposals
 
         cfg = core.load_config()
         now = core.now_ist()
-        violations = core.check_entry(cfg, core.load_state(now), tool_input, now)
+        _, violations = proposals.executable(cfg, core.load_state(now), tool_input.get("proposal_id"), now)
         if violations:
             core.journal({"event": "hook_blocked", "order": tool_input, "violations": violations}, now)
             block("; ".join(violations))

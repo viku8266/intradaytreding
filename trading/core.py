@@ -286,6 +286,8 @@ def enter_trade(cfg: dict, state: dict, order: dict, now: datetime) -> dict:
         "target": float(order["target"]),
         "reason": order.get("reason", ""),
         "data_as_of": str(order.get("data_as_of")),
+        "setup": order.get("setup"),
+        "proposal_id": order.get("proposal_id"),
         "opened_at": now.isoformat(timespec="seconds"),
     }
     charges = order_charges(cfg, pos["quantity"] * pos["entry_price"])

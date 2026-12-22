@@ -6,13 +6,22 @@ what is allowed. **This kit cannot place real orders**: a hook blocks every
 Groww tool that could place, modify or cancel one.
 
 ```
+08:45  "make today's plan"  →  regime + tradeable stocks, setups, sides (save_daily_plan)
 /loop 5m  →  Claude Code reads CLAUDE.md
                ├─ groww MCP  (read-only: prices, 5-min candles)
-               ├─ paper MCP  (account, indicators, sizing, enter/exit, stop & target checks)
-               └─ hooks/risk_guard.py  (blocks real orders + any entry that breaks a rule)
+               ├─ paper MCP  (account, indicators → snapshot, daily plan,
+               │              propose_trade → enter_trade(proposal_id), exits)
+               ├─ hooks/risk_guard.py  (blocks real orders; re-checks the proposal before entry)
                └─ hooks/log_tool_call.py (records every tool call)
            →  state/paper_state.json, state/agent.db (SQLite), state/journal.jsonl
 ```
+
+**Plan → check → execute.** Claude never enters a trade directly. It proposes
+one, and the code checks it against the risk rules, **today's plan** (is the
+stock tradeable, is the side and setup allowed, trade budget), and the
+**strategy rules in `trading/strategies.py`**, recomputed from the stored
+indicator snapshot rather than from numbers Claude typed. Only an approved
+proposal can be executed, once, within 3 minutes, with exactly the checked numbers.
 
 ## Risk rules (`config.json`)
 
@@ -65,8 +74,15 @@ the Claude settings. To change a rule, edit `config.json` yourself.
 Before 09:15 IST, refresh your Groww login if the token expired. Then, inside Claude Code:
 
 ```
+make today's plan per CLAUDE.md
+```
+Check the plan it saves (regime, tradeable stocks, sides). It's in the journal,
+or ask Claude to show `get_daily_plan`. Then start the loop:
+
+```
 /loop 5m run one trading cycle per CLAUDE.md
 ```
+No plan means no trades. After 09:15 the plan can only be made stricter.
 
 Leave it running. It stops opening trades at 15:00 and squares off from 15:10.
 To leave tmux without stopping it, press `Ctrl-b` then `d`.
