@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from trading import core, db, plans, strategies
+from trading import core, db, plans, research, strategies
 
 CONFIDENCE = ("low", "medium", "high")
 
@@ -54,6 +54,7 @@ def check(cfg: dict, state: dict, proposal: dict, now: datetime) -> tuple[dict, 
                                "reason", "data_as_of")}
     v += core.check_entry(cfg, state, order, now)
     v += plans.allows(db.get_plan(now.date().isoformat()), p["symbol"], p["side"], p["setup"])
+    v += research.allows(cfg, db.get_briefs(now.date().isoformat()), p["symbol"], p["side"])
     plan = db.get_plan(now.date().isoformat())
     if plan and state["trades_today"] >= plan["max_trades"]:
         v.append(f"today's plan allows {plan['max_trades']} trades")

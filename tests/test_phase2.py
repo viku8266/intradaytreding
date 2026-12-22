@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from trading import core, db, plans, proposals, strategies  # noqa: E402
+from trading import core, db, plans, proposals, research, strategies  # noqa: E402
 
 PRE = datetime(2026, 12, 21, 9, 0, tzinfo=core.IST)      # Monday, before the open
 NOW = datetime(2026, 12, 21, 10, 0, tzinfo=core.IST)
@@ -50,12 +50,27 @@ def prop(sid, **kw):
     return p
 
 
+def brief(symbol, trade=True, sides="both", **kw):
+    b = {"symbol": symbol, "trade_today": trade, "summary": f"{symbol}: test brief, nothing unusual",
+         "allowed_sides": sides,
+         "sources_checked": ["https://www.nseindia.com/companies-listing/corporate-filings-announcements"]}
+    b.update(kw)
+    return b
+
+
+def with_briefs(cfg):
+    for b in (brief("INFY"), brief("TCS"), brief("SBIN", trade=False, summary="SBIN: results today")):
+        assert research.save(cfg, b, PRE)["ok"]
+
+
 def with_plan(cfg, plan=PLAN):
+    with_briefs(cfg)
     r = plans.save(cfg, plan, PRE)
     assert r["ok"], r
 
 
 def test_no_plan_no_trade(cfg):
+    with_briefs(cfg)
     r = proposals.propose(cfg, core.load_state(NOW), prop(snap()), NOW)
     assert not r["ok"] and any("no daily plan" in v for v in r["violations"])
 
@@ -153,7 +168,7 @@ def test_plan_only_stricter_after_open(cfg):
     assert not r["ok"] and "widen sides" in r["errors"][0]
     r = plans.save(cfg, {**PLAN, "symbols": PLAN["symbols"][:2] + [{"symbol": "SBIN", "tradeable": True,
                                                                      "allowed_setups": ["trend_pullback"]}]}, NOW)
-    assert not r["ok"] and "tradeable after the open" in r["errors"][0]
+    assert not r["ok"] and any("tradeable after the open" in e or "not to trade" in e for e in r["errors"])
     stricter = {**PLAN, "max_trades": 1, "symbols": [{"symbol": "INFY", "tradeable": False}]}
     assert plans.save(cfg, stricter, NOW)["ok"]
     assert db.get_plan("2026-12-21")["revision"] == 2

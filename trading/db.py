@@ -6,6 +6,8 @@ state/agent.db
   snapshots(id, ts, day, symbol, data)                -- indicator results computed by code
   daily_plans(id, ts, day, revision, data)            -- pre-market plan and its revisions
   proposals(id, ts, day, symbol, status, data, violations, executed_at)
+  briefs(id, ts, day, symbol, revision, data)         -- research briefs per stock per day
+  candles(symbol, ts, open, high, low, close, volume) -- every candle seen, for replay/backtests
 """
 from __future__ import annotations
 
@@ -63,6 +65,21 @@ CREATE TABLE IF NOT EXISTS proposals (
     data TEXT NOT NULL,
     violations TEXT NOT NULL,
     executed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS briefs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    day TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS briefs_day ON briefs(day, symbol, revision);
+CREATE TABLE IF NOT EXISTS candles (
+    symbol TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    open REAL, high REAL, low REAL, close REAL, volume REAL,
+    PRIMARY KEY (symbol, ts)
 );
 """
 
@@ -198,3 +215,45 @@ def set_proposal_status(proposal_id: int, status: str, ts: str | None = None, vi
         else:
             conn.execute("UPDATE proposals SET status = ?, executed_at = ? WHERE id = ?",
                          (status, ts, proposal_id))
+
+
+# ---------------------------------------------------------------- briefs
+
+def save_brief(ts: str, symbol: str, brief: dict) -> int:
+    day, symbol = ts[:10], symbol.upper()
+    with closing(connect()) as conn, conn:
+        rev = conn.execute("SELECT COALESCE(MAX(revision), 0) + 1 FROM briefs WHERE day = ? AND symbol = ?",
+                           (day, symbol)).fetchone()[0]
+        conn.execute("INSERT INTO briefs (ts, day, symbol, revision, data) VALUES (?, ?, ?, ?, ?)",
+                     (ts, day, symbol, rev, json.dumps(brief)))
+    return rev
+
+
+def get_briefs(day: str) -> dict[str, dict]:
+    """Latest brief per symbol for the day."""
+    with closing(connect()) as conn:
+        rows = conn.execute(
+            "SELECT b.symbol, b.revision, b.ts, b.data FROM briefs b JOIN "
+            "(SELECT symbol, MAX(revision) r FROM briefs WHERE day = ? GROUP BY symbol) m "
+            "ON b.symbol = m.symbol AND b.revision = m.r WHERE b.day = ?", (day, day)).fetchall()
+    return {sym: {**json.loads(data), "revision": rev, "saved_at": ts} for sym, rev, ts, data in rows}
+
+
+# ---------------------------------------------------------------- candles
+
+def record_candles(symbol: str, bars: list[tuple]) -> int:
+    """bars: (iso_ts, open, high, low, close, volume). Existing rows are updated."""
+    rows = [(symbol.upper(), *b) for b in bars if b and b[0]]
+    if not rows:
+        return 0
+    with closing(connect()) as conn, conn:
+        conn.executemany("INSERT OR REPLACE INTO candles (symbol, ts, open, high, low, close, volume) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+    return len(rows)
+
+
+def get_candles(symbol: str, day: str) -> list[tuple]:
+    with closing(connect()) as conn:
+        return conn.execute("SELECT ts, open, high, low, close, volume FROM candles "
+                            "WHERE symbol = ? AND substr(ts, 1, 10) = ? ORDER BY ts",
+                            (symbol.upper(), day)).fetchall()

@@ -6,7 +6,8 @@ what is allowed. **This kit cannot place real orders**: a hook blocks every
 Groww tool that could place, modify or cancel one.
 
 ```
-08:45  "make today's plan"  →  regime + tradeable stocks, setups, sides (save_daily_plan)
+08:15  "do today's research"  →  web research → one brief per stock with sources (save_stock_brief)
+09:00  "make today's plan"     →  regime + tradeable stocks, setups, sides, within the briefs (save_daily_plan)
 /loop 5m  →  Claude Code reads CLAUDE.md
                ├─ groww MCP  (read-only: prices, 5-min candles)
                ├─ paper MCP  (account, indicators → snapshot, daily plan,
@@ -74,6 +75,11 @@ the Claude settings. To change a rule, edit `config.json` yourself.
 Before 09:15 IST, refresh your Groww login if the token expired. Then, inside Claude Code:
 
 ```
+do today's research per CLAUDE.md
+```
+Check the briefs: each stock's trade-today decision, the reasons and the source
+links. Then:
+```
 make today's plan per CLAUDE.md
 ```
 Check the plan it saves (regime, tradeable stocks, sides). It's in the journal,
@@ -82,7 +88,17 @@ or ask Claude to show `get_daily_plan`. Then start the loop:
 ```
 /loop 5m run one trading cycle per CLAUDE.md
 ```
-No plan means no trades. After 09:15 the plan can only be made stricter.
+No briefs or no plan means no trades. After 09:15 briefs and the plan can only be
+made stricter, and web search/fetch is blocked until 15:30.
+
+**Research sources.** Briefs may only cite sites in `research_domains` in
+`config.json` (NSE, BSE, SEBI and major financial news sites). Add a company's
+investor-relations site there yourself if you want it used. Claude can't edit
+`config.json`.
+
+**Recorded candles.** Every candle passed to `compute_indicators` is stored in
+the `candles` table of `state/agent.db`. Over time that becomes the dataset for
+replay testing and backtests (Phase 4).
 
 Leave it running. It stops opening trades at 15:00 and squares off from 15:10.
 To leave tmux without stopping it, press `Ctrl-b` then `d`.

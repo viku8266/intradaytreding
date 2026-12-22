@@ -3,6 +3,8 @@
 
 - mcp__paper__enter_trade: re-checks the stored proposal (risk rules, daily plan,
   strategy, expiry, not already used); blocks the call if anything fails.
+- WebSearch / WebFetch: blocked during market hours (09:15-15:30 on trading days),
+  so web content can't feed the trading loop. Research happens before the open.
 - mcp__groww__* tools that change orders (place/modify/cancel/...): always blocked.
   This kit is paper-only; read-only Groww tools (quotes, candles) pass through.
 
@@ -31,6 +33,16 @@ def main() -> None:
     payload = json.load(sys.stdin)
     name: str = payload.get("tool_name", "")
     tool_input = payload.get("tool_input") or {}
+
+    if name in ("WebSearch", "WebFetch"):
+        from trading import core
+
+        cfg = core.load_config()
+        phase = core.session_phase(cfg, core.now_ist())
+        if cfg.get("block_web_during_market", True) and phase in ("opening", "entry_window", "manage_only", "square_off"):
+            block(f"web research is off during market hours (now: {phase}). Do research before 09:15 "
+                  "and save it with save_stock_brief.")
+        return
 
     if name.startswith("mcp__groww__"):
         suffix = name[len("mcp__groww__"):]

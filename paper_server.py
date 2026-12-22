@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 
-from trading import core, db, indicators, plans, proposals  # noqa: E402
+from trading import core, db, indicators, plans, proposals, research  # noqa: E402
 
 mcp = FastMCP("paper")
 
@@ -44,8 +44,29 @@ def compute_indicators(symbol: str, candles: list[Any], prev_day_candles: list[A
     Each candle is [timestamp, open, high, low, close, volume] or a dict with
     those keys. Pass the candles exactly as the Groww tool returned them."""
     result = indicators.summarize(candles, prev_day_candles)
+    try:  # keep every candle for replay tests and backtests
+        db.record_candles(symbol, indicators.to_rows(prev_day_candles) + indicators.to_rows(candles))
+    except Exception:
+        pass
     sid = db.add_snapshot(core.now_ist().isoformat(timespec="seconds"), symbol, result)
     return {"snapshot_id": sid, "symbol": symbol.upper(), **result}
+
+
+@mcp.tool()
+def save_stock_brief(brief: dict[str, Any]) -> dict:
+    """Save today's research brief for one watchlist stock (see CLAUDE.md,
+    section R, for the format). Every event, news item and checked page needs a
+    source link from an approved research site. A stock with results or another
+    company event today, a surveillance/ban flag, or a large gap must have
+    trade_today false. After the open, a brief may only get stricter."""
+    return research.save(core.load_config(), brief, core.now_ist())
+
+
+@mcp.tool()
+def get_stock_briefs() -> dict:
+    """Today's latest research brief for each stock that has one."""
+    briefs = db.get_briefs(core.now_ist().date().isoformat())
+    return briefs or {"briefs": None, "note": "No briefs today yet. Do the research (CLAUDE.md, section R)."}
 
 
 @mcp.tool()

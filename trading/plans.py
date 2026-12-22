@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from trading import core, db, strategies
+from trading import core, db, research, strategies
 
 REGIMES = ("trending_up", "trending_down", "range", "volatile", "event_day", "no_trade")
 SIDES = ("long", "short", "both")
@@ -88,6 +88,15 @@ def looser_than(new: dict, old: dict) -> list[str]:
 def save(cfg: dict, plan: dict, now: datetime) -> dict:
     clean, errors = normalize(cfg, plan)
     day = now.date().isoformat()
+    if not errors:
+        briefs = db.get_briefs(day)
+        for s in clean["symbols"]:
+            if not s["tradeable"]:
+                continue
+            errors += research.allows(cfg, briefs, s["symbol"])
+            b = briefs.get(s["symbol"])
+            if b and b["trade_today"] and not research.sides_within(s["sides"], b["allowed_sides"]):
+                errors.append(f"{s['symbol']}: plan sides {s['sides']} go beyond the brief's {b['allowed_sides']}")
     old = db.get_plan(day)
     phase = core.session_phase(cfg, now)
     if not errors and old and phase not in ("pre_open", "closed"):

@@ -6,7 +6,23 @@
   "permissions": {
     "allow": [
       "mcp__paper",
-      "mcp__groww"
+      "mcp__groww",
+      "WebSearch",
+      "WebFetch(domain:nseindia.com)",
+      "WebFetch(domain:bseindia.com)",
+      "WebFetch(domain:sebi.gov.in)",
+      "WebFetch(domain:moneycontrol.com)",
+      "WebFetch(domain:economictimes.indiatimes.com)",
+      "WebFetch(domain:business-standard.com)",
+      "WebFetch(domain:livemint.com)",
+      "WebFetch(domain:thehindubusinessline.com)",
+      "WebFetch(domain:financialexpress.com)",
+      "WebFetch(domain:reuters.com)",
+      "WebFetch(domain:cnbctv18.com)",
+      "WebFetch(domain:ndtvprofit.com)",
+      "WebFetch(domain:screener.in)",
+      "WebFetch(domain:tickertape.in)",
+      "WebFetch(domain:groww.in)"
     ],
     "deny": [
       "Edit(config.json)",
@@ -26,7 +42,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__paper__enter_trade|mcp__groww__.*",
+        "matcher": "mcp__paper__enter_trade|mcp__groww__.*|WebSearch|WebFetch",
         "hooks": [
           {
             "type": "command",

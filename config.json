@@ -17,10 +17,39 @@
   "square_off": "15:10",
   "market_close": "15:30",
   "holidays": [],
-  "watchlist": ["RELIANCE", "HDFCBANK", "ICICIBANK", "INFY", "TCS", "SBIN", "AXISBANK", "LT"],
+  "watchlist": [
+    "RELIANCE",
+    "HDFCBANK",
+    "ICICIBANK",
+    "INFY",
+    "TCS",
+    "SBIN",
+    "AXISBANK",
+    "LT"
+  ],
   "brokerage_per_order": 20,
   "brokerage_pct": 0.1,
   "statutory_pct": 0.03,
+  "require_briefs": true,
+  "max_gap_pct": 2.0,
+  "block_web_during_market": true,
+  "research_domains": [
+    "nseindia.com",
+    "bseindia.com",
+    "sebi.gov.in",
+    "moneycontrol.com",
+    "economictimes.indiatimes.com",
+    "business-standard.com",
+    "livemint.com",
+    "thehindubusinessline.com",
+    "financialexpress.com",
+    "reuters.com",
+    "cnbctv18.com",
+    "ndtvprofit.com",
+    "screener.in",
+    "tickertape.in",
+    "groww.in"
+  ],
   "_notes": {
     "mode": "PAPER only. The risk hook blocks every Groww order tool; real orders are not wired up in this kit.",
     "risk_per_trade_pct": "Max loss if a stop-loss is hit, as % of capital. 1% of 10000 = Rs 100.",
@@ -29,6 +58,10 @@
     "max_data_age_minutes": "Entries and exits are refused if the latest candle or quote is older than this.",
     "proposal_ttl_minutes": "An approved trade proposal must be executed within this many minutes, or proposed again.",
     "holidays": "Add NSE trading holidays as YYYY-MM-DD; the agent treats them as closed days.",
-    "charges": "brokerage_per_order / brokerage_pct / statutory_pct are rough estimates (STT, exchange fees, GST, stamp duty). Check them against Groww's brokerage calculator."
+    "charges": "brokerage_per_order / brokerage_pct / statutory_pct are rough estimates (STT, exchange fees, GST, stamp duty). Check them against Groww's brokerage calculator.",
+    "require_briefs": "A stock can be tradeable in the daily plan only if today's research brief says trade_today: true.",
+    "max_gap_pct": "A stock that gaps more than this % at the open can't be marked trade_today in its brief.",
+    "block_web_during_market": "Web search/fetch is blocked 09:15-15:30 on trading days so news can't feed the trading loop.",
+    "research_domains": "Sources allowed in briefs. Add company investor-relations sites here if you want them."
   }
 }

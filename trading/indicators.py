@@ -63,6 +63,21 @@ def _time_of(c: Any):
     return c[0] if len(c) > 5 else None
 
 
+def to_rows(candles: list[Any]) -> list[tuple]:
+    """(iso_time, open, high, low, close, volume) for candles whose time can be read."""
+    from trading.core import parse_time
+
+    rows = []
+    for c in candles or []:
+        try:
+            t = parse_time(_time_of(c))
+            if t is not None:
+                rows.append((t.isoformat(timespec="minutes"), *_bar(c)))
+        except (TypeError, ValueError, IndexError, StopIteration):
+            continue
+    return rows
+
+
 def summarize(candles: list[Any], prev_day_candles: list[Any] | None = None) -> dict:
     """candles: today's intraday bars, oldest first.
     prev_day_candles: the previous trading day's bars (same interval), oldest first.
